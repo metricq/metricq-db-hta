@@ -1,4 +1,4 @@
-FROM debian:bookworm AS builder
+FROM debian:trixie AS builder
 LABEL maintainer="mario.bielert@tu-dresden.de"
 
 RUN useradd -m metricq
@@ -21,13 +21,13 @@ WORKDIR /home/metricq/metricq-db-hta/build
 RUN cmake -DCMAKE_BUILD_TYPE=Release .. && make -j 2
 RUN make package
 
-FROM debian:bookworm
+FROM debian:trixie
 LABEL maintainer="mario.bielert@tu-dresden.de"
 
 RUN useradd -m metricq
 RUN apt-get update && apt-get install -y \
-      libssl3 \
-      libprotobuf32 \
+      libssl3t64 \
+      libprotobuf32t64 \
       tzdata \
       wget \
       && rm -rf /var/lib/apt/lists/*
