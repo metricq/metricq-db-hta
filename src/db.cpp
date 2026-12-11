@@ -31,14 +31,16 @@
 Db::Db(const std::string& manager_host, const std::string& token)
 : metricq::Db(token), signals_(io_service, SIGINT, SIGTERM), stats_timer_(io_service)
 {
-    signals_.async_wait([this](auto, auto signal) {
-        if (!signal)
+    signals_.async_wait(
+        [this](auto, auto signal)
         {
-            return;
-        }
-        Log::info() << "Caught signal " << signal << ". Shutdown metricq-db-hta.";
-        stop();
-    });
+            if (!signal)
+            {
+                return;
+            }
+            Log::info() << "Caught signal " << signal << ". Shutdown metricq-db-hta.";
+            stop();
+        });
 
     connect(manager_host);
 }
@@ -92,7 +94,8 @@ void Db::on_db_config(const metricq::json& config, metricq::Db::ConfigCompletion
             // Collect empty stats right at the beginning
             async_hta.stats().collect();
             stats_timer_.start(
-                [this](auto) {
+                [this](auto)
+                {
                     async_hta.stats().collect();
                     return metricq::Timer::TimerResult::repeat;
                 },

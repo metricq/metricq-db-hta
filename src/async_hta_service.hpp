@@ -178,30 +178,32 @@ public:
             pool_threads_ = threads;
 
             auto work = asio::make_work_guard(handler);
-            asio::post(*pool_, [this, config, work, handler = std::move(handler)]() mutable {
-                Log::info() << "setting up HTA::Directory";
-                std::lock_guard<std::mutex> guard(mapping_lock_);
+            asio::post(*pool_,
+                       [this, config, work, handler = std::move(handler)]() mutable
+                       {
+                           Log::info() << "setting up HTA::Directory";
+                           std::lock_guard<std::mutex> guard(mapping_lock_);
 
-                assert(!directory);
-                directory = std::make_unique<hta::Directory>(config, true);
+                           assert(!directory);
+                           directory = std::make_unique<hta::Directory>(config, true);
 
-                // setup special write mapping
-                const auto& metrics = config.at("metrics");
-                for (const auto& elem : metrics.items())
-                {
-                    std::string name = elem.key();
-                    const auto& metric_config = elem.value();
-                    auto input = name;
-                    if (metric_config.count("input"))
-                    {
-                        input = metric_config.at("input").get<std::string>();
-                    }
-                    register_input_mapping_(input, name);
-                }
+                           // setup special write mapping
+                           const auto& metrics = config.at("metrics");
+                           for (const auto& elem : metrics.items())
+                           {
+                               std::string name = elem.key();
+                               const auto& metric_config = elem.value();
+                               auto input = name;
+                               if (metric_config.count("input"))
+                               {
+                                   input = metric_config.at("input").get<std::string>();
+                               }
+                               register_input_mapping_(input, name);
+                           }
 
-                Log::debug() << "async directory complete";
-                handler(get_subscribe_metrics());
-            });
+                           Log::debug() << "async directory complete";
+                           handler(get_subscribe_metrics());
+                       });
         }
         else
         {
@@ -217,33 +219,35 @@ public:
             // So for now, we only support *adding* metrics. This should be fine.
             Log::debug() << "updated config received, posting to async handler";
             auto work = asio::make_work_guard(handler);
-            asio::post(*pool_, [this, config, work, handler = std::move(handler)]() mutable {
-                std::lock_guard<std::mutex> guard(mapping_lock_);
-                Log::info() << "handling dynamic reconfiguration";
-                const auto& metrics = config.at("metrics");
-                for (const auto& elem : metrics.items())
-                {
-                    std::string name = elem.key();
-                    const auto& metric_config = elem.value();
+            asio::post(*pool_,
+                       [this, config, work, handler = std::move(handler)]() mutable
+                       {
+                           std::lock_guard<std::mutex> guard(mapping_lock_);
+                           Log::info() << "handling dynamic reconfiguration";
+                           const auto& metrics = config.at("metrics");
+                           for (const auto& elem : metrics.items())
+                           {
+                               std::string name = elem.key();
+                               const auto& metric_config = elem.value();
 
-                    auto input = name;
-                    if (metric_config.count("input"))
-                    {
-                        input = metric_config.at("input").get<std::string>();
-                    }
-                    if (mapped_metrics_.count(name))
-                    {
-                        // metric already defined
-                        // TODO check for consistent input mapping
-                        continue;
-                    }
+                               auto input = name;
+                               if (metric_config.count("input"))
+                               {
+                                   input = metric_config.at("input").get<std::string>();
+                               }
+                               if (mapped_metrics_.count(name))
+                               {
+                                   // metric already defined
+                                   // TODO check for consistent input mapping
+                                   continue;
+                               }
 
-                    Log::info() << "adding new metric " << name;
-                    directory->emplace(name, metric_config);
-                    register_input_mapping_(input, name);
-                }
-                handler(get_subscribe_metrics());
-            });
+                               Log::info() << "adding new metric " << name;
+                               directory->emplace(name, metric_config);
+                               register_input_mapping_(input, name);
+                           }
+                           handler(get_subscribe_metrics());
+                       });
         }
     }
 
@@ -337,9 +341,8 @@ public:
         auto pending_since = Clock::now();
         stats_.write_pending();
         asio::post(get_strand(name),
-                   [this, name, chunk, pending_since, handler = std::move(handler)]() mutable {
-                       this->write_(name, chunk, pending_since, std::move(handler));
-                   });
+                   [this, name, chunk, pending_since, handler = std::move(handler)]() mutable
+                   { this->write_(name, chunk, pending_since, std::move(handler)); });
     }
 
 private:
@@ -518,21 +521,22 @@ public:
         stats_.read_pending();
         auto pending_since = Clock::now();
 
-        asio::post(get_strand(id), [this, id, content, pending_since,
-                                    handler = std::move(handler)]() mutable {
-            try
-            {
-                this->read_(id, content, pending_since, handler);
-            }
-            catch (std::exception& e)
-            {
-                Log::error()
-                    << "An error occurred during the handling of a history request for metricq '"
-                    << id << "': " << e.what();
+        asio::post(get_strand(id),
+                   [this, id, content, pending_since, handler = std::move(handler)]() mutable
+                   {
+                       try
+                       {
+                           this->read_(id, content, pending_since, handler);
+                       }
+                       catch (std::exception& e)
+                       {
+                           Log::error() << "An error occurred during the handling of a history "
+                                           "request for metricq '"
+                                        << id << "': " << e.what();
 
-                handler.failed(id, e.what());
-            }
-        });
+                           handler.failed(id, e.what());
+                       }
+                   });
     }
 
 private:
