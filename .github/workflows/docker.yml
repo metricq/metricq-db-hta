@@ -1,0 +1,86 @@
+name: Build and push docker image
+
+# Publishes ghcr.io/metricq/metricq-db-hta with the same tags as the other MetricQ images:
+#   edge            default branch
+#   <branch>        other branches (slashes replaced by dashes)
+#   sha-<commit>    every push
+#   vX.Y.Z, vX.Y, vX, latest   for v*.*.* tags
+#   pr-<n>          pull requests (built and smoke-tested, never pushed)
+
+on:
+  push:
+    branches:
+      - "**"
+    tags:
+      - "v*.*.*"
+  pull_request:
+  workflow_dispatch:
+  schedule:
+    # Rebuild weekly so a base image / toolchain that stopped working is noticed
+    # (this is what happened with debian:bullseye).  Builds only, nothing is pushed.
+    - cron: "37 4 * * 1"
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  docker:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Image metadata
+        id: meta
+        uses: docker/metadata-action@v5
+        with:
+          images: ghcr.io/metricq/metricq-db-hta
+          tags: |
+            type=edge
+            type=ref,event=branch
+            type=ref,event=pr
+            type=sha,prefix=sha-
+            type=semver,pattern=v{{version}}
+            type=semver,pattern=v{{major}}.{{minor}}
+            type=semver,pattern=v{{major}}
+          # `latest` only for version tags (flavor default would also be fine, be explicit)
+          flavor: |
+            latest=auto
+
+      - name: Build image
+        # Single platform: the binary is compiled from source, which would take hours under
+        # QEMU emulation for arm64.
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          load: true
+          tags: metricq-db-hta:smoke
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      - name: Smoke test
+        run: docker run --rm --entrypoint /usr/bin/metricq-db-hta metricq-db-hta:smoke --help
+
+      - name: Login to GitHub Container Registry
+        if: github.event_name != 'pull_request' && github.event_name != 'schedule'
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Push image
+        if: github.event_name != 'pull_request' && github.event_name != 'schedule'
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          cache-from: type=gha

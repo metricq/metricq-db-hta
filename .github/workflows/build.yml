@@ -38,16 +38,3 @@ jobs:
         run: cmake --build build --parallel
       - name: Smoke test
         run: ./build/metricq-db-hta --help
-
-  docker:
-    # The image is what actually gets deployed (and used by metricq/metricq's dev stack),
-    # so make sure it keeps building, e.g. that the base image is still installable.
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          submodules: recursive
-      - name: Build image
-        run: docker build --tag metricq-db-hta .
-      - name: Smoke test
-        run: docker run --rm --entrypoint /usr/bin/metricq-db-hta metricq-db-hta --help
